@@ -7,25 +7,24 @@
 <title>( - ∞ - )</title>
 
 <style>
-/* ===== 網頁基本設定 ===== */
 * {
     box-sizing: border-box;
 }
 
 html, body {
-    margin: 0;
     width: 100%;
     height: 100%;
+    margin: 0;
     overflow: hidden;
 }
 
 body {
     background: #ffffff;
-    transition: background-color 0.15s linear;
     cursor: default;
 }
 
-/* ===== 左上角標題 ===== */
+/* ===== 標題 ===== */
+
 #logo {
     position: fixed;
     top: 22px;
@@ -33,40 +32,44 @@ body {
     z-index: 10000;
 
     color: #a58db3;
-    font-family: "Showcard Gothic", "Arial Black", sans-serif;
+    font-family: "Showcard Gothic", sans-serif;
     font-size: 55px;
-    font-weight: 900;
     line-height: 1;
-    letter-spacing: 1px;
 
     user-select: none;
     pointer-events: none;
 }
 
-/* 無限符號 */
 #logo .infinity {
     font-family: "Arial Black", sans-serif;
-    font-weight: 900;
 }
 
-/* ===== 隨機生成的圖形 ===== */
+/* ===== 隨機圖形 ===== */
+
 .dot {
     position: absolute;
     z-index: 1;
-
-    cursor: pointer;
     border: none;
     padding: 0;
     margin: 0;
-
+    background: transparent;
+    cursor: pointer;
     transform-origin: center;
-    animation: appear 0.18s ease-out;
+    animation: appear 0.2s ease-out;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.dot svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
 }
 
 @keyframes appear {
     from {
         opacity: 0;
-        transform: scale(0.7);
+        transform: scale(0.85);
     }
     to {
         opacity: 1;
@@ -79,146 +82,430 @@ body {
 <body>
 
 <!-- 網站標題 -->
-<div id="logo">
-    ( - <span class="infinity">∞</span> - )
-</div>
+<div id="logo">( - <span class="infinity">∞</span> - )</div>
 
 <script>
 
-/* =====================================
+/* =========================================
    INFINITY
-   無限黑白循環系統
-===================================== */
+   ========================================= */
 
-/* ===== 基本變數 ===== */
+// 每次生成間隔
+const DELAY = 5000;
 
-// 目前生成的圖形
+// CSS 像素換算
+const CM = 96 / 2.54;
+
+// 圖形資料
 let dots = [];
 
-// 目前圖形顏色
+// 黑白循環
 let currentColor = "#000000";
-
-// 下一個階段的背景顏色
 let backgroundColor = "#ffffff";
 
 // 計時器
 let timer = null;
 
-// 是否已經開始
-let started = false;
+// 連續點擊次數
+let clickCount = 0;
 
-// 自動生成間隔
-const INTERVAL = 10000;
+// 第五次點擊後的清除模式
+let clearingMode = false;
 
-// 第一次生成等待時間
-const FIRST_DELAY = 20000;
+// 是否正在等待重新開始
+let waitingRestart = false;
 
 
-/* ===== 隨機數 ===== */
+/* =========================================
+   隨機工具
+   ========================================= */
 
 function random(min, max) {
     return Math.random() * (max - min) + min;
 }
 
+function choose(array) {
+    return array[Math.floor(Math.random() * array.length)];
+}
 
-/* ===== 隨機圖形形狀 ===== */
 
-function createShape() {
+/* =========================================
+   圓滑多邊形路徑
+   讓圖形不會過於僵硬
+   ========================================= */
 
-    const type = Math.random();
+function smoothPath(points) {
 
-    let points = [];
+    const mid = (a, b) => [
+        (a[0] + b[0]) / 2,
+        (a[1] + b[1]) / 2
+    ];
 
-    // 圓形
-    if (type < 0.25) {
+    const first = mid(
+        points[points.length - 1],
+        points[0]
+    );
 
-        const count = 20;
+    let path = `M ${first[0]} ${first[1]}`;
 
-        for (let i = 0; i < count; i++) {
-            const angle = (Math.PI * 2 * i) / count;
+    for (let i = 0; i < points.length; i++) {
 
-            points.push([
-                50 + 50 * Math.cos(angle),
-                50 + 50 * Math.sin(angle)
-            ]);
-        }
+        const p = points[i];
+        const next = points[(i + 1) % points.length];
+        const m = mid(p, next);
 
+        path += ` Q ${p[0]} ${p[1]} ${m[0]} ${m[1]}`;
     }
 
-    // 方形或不規則方形
-    else if (type < 0.5) {
+    return path + " Z";
+}
 
-        points = [
-            [random(0, 12), random(0, 12)],
-            [random(40, 60), random(0, 8)],
-            [random(88, 100), random(0, 12)],
-            [random(90, 100), random(40, 60)],
-            [random(88, 100), random(88, 100)],
-            [random(40, 60), random(90, 100)],
-            [random(0, 12), random(88, 100)],
-            [random(0, 10), random(40, 60)]
-        ];
 
-    }
+/* =========================================
+   產生基本圖形點位
+   ========================================= */
 
-    // 不規則墨漬
-    else {
+function regularPoints(
+    sides,
+    rx = 45,
+    ry = 45,
+    rotation = -Math.PI / 2,
+    variation = 0
+) {
 
-        const count = Math.floor(random(7, 15));
+    const points = [];
 
-        for (let i = 0; i < count; i++) {
+    for (let i = 0; i < sides; i++) {
 
-            const angle = (Math.PI * 2 * i) / count;
+        const angle =
+            rotation + i * Math.PI * 2 / sides;
 
-            const radius = random(32, 52);
+        const change = random(
+            -variation,
+            variation
+        );
 
-            points.push([
-                50 + radius * Math.cos(angle),
-                50 + radius * Math.sin(angle)
-            ]);
-        }
+        const radius = 1 + change;
+
+        points.push([
+            50 + rx * radius * Math.cos(angle),
+            50 + ry * radius * Math.sin(angle)
+        ]);
     }
 
     return points;
 }
 
 
-/* ===== 隨機大小 ===== */
+/* =========================================
+   星形
+   五角、六角、八角、十角、十二角等
+   ========================================= */
 
-function createSize() {
+function starPoints(points) {
 
-    const r = Math.random();
+    const result = [];
 
-    if (r < 0.25) {
-        return random(8, 35);
+    const outer = random(43, 49);
+    const inner = random(19, 29);
+
+    for (let i = 0; i < points * 2; i++) {
+
+        const angle =
+            -Math.PI / 2 + i * Math.PI / points;
+
+        const radius =
+            i % 2 === 0 ? outer : inner;
+
+        result.push([
+            50 + radius * Math.cos(angle),
+            50 + radius * Math.sin(angle)
+        ]);
     }
 
-    if (r < 0.65) {
-        return random(35, 110);
-    }
-
-    return random(110, 280);
+    return result;
 }
 
 
-/* ===== 建立圖形 ===== */
+/* =========================================
+   愛心
+   每次稍微改變曲線
+   ========================================= */
+
+function heartPath() {
+
+    const left = random(2, 8);
+    const right = random(92, 98);
+    const top = random(2, 10);
+    const bottom = random(88, 98);
+
+    const center = random(46, 54);
+
+    return `
+        M ${center} ${bottom}
+        C ${random(30, 40)} ${random(80, 92)},
+          ${left} ${random(57, 69)},
+          ${left} ${random(32, 42)}
+        C ${left} ${top},
+          ${random(34, 43)} ${random(-2, 12)},
+          ${center} ${random(25, 36)}
+        C ${random(57, 68)} ${random(-2, 12)},
+          ${right} ${top},
+          ${right} ${random(32, 42)}
+        C ${right} ${random(57, 69)},
+          ${random(60, 72)} ${random(80, 92)},
+          ${center} ${bottom}
+        Z
+    `;
+}
+
+
+/* =========================================
+   圖形生成
+   ========================================= */
+
+function makeShape() {
+
+    const r = Math.random();
+
+    // 產生圖形時使用不同填充比例
+    function result(points, ratio, name) {
+        return {
+            path: smoothPath(points),
+            ratio: ratio,
+            name: name
+        };
+    }
+
+    // 1. 圓形：18%
+    if (r < 0.18) {
+
+        return result(
+            regularPoints(20, 47, 47, 0, 0.045),
+            0.70,
+            "circle"
+        );
+    }
+
+    // 2. 橢圓形：8%
+    if (r < 0.26) {
+
+        return result(
+            regularPoints(
+                20,
+                random(35, 49),
+                random(25, 43),
+                random(0, Math.PI),
+                0.04
+            ),
+            0.52,
+            "ellipse"
+        );
+    }
+
+    // 3. 矩形及長方形：15%
+    if (r < 0.41) {
+
+        const w = random(30, 48);
+        const h = random(27, 48);
+
+        const cx = random(46, 54);
+        const cy = random(46, 54);
+
+        const points = [
+            [cx-w, cy-h],
+            [cx+w, cy-h],
+            [cx+w, cy+h],
+            [cx-w, cy+h]
+        ];
+
+        return result(
+            points,
+            (w * h * 4) / 10000,
+            "rectangle"
+        );
+    }
+
+    // 4. 三角形：7%
+    if (r < 0.48) {
+
+        return result(
+            regularPoints(
+                3,
+                random(38, 48),
+                random(38, 48),
+                random(-Math.PI, Math.PI),
+                0.08
+            ),
+            0.40,
+            "triangle"
+        );
+    }
+
+    // 5. 菱形：5%
+    if (r < 0.53) {
+
+        return result(
+            regularPoints(
+                4,
+                random(35, 48),
+                random(35, 48),
+                0,
+                0.05
+            ),
+            0.43,
+            "diamond"
+        );
+    }
+
+    // 6. 一般多邊形：12%
+    if (r < 0.65) {
+
+        const sides = choose([
+            5, 5, 6, 6, 7, 8, 8, 9, 10, 12
+        ]);
+
+        return result(
+            regularPoints(
+                sides,
+                random(40, 48),
+                random(40, 48),
+                random(-Math.PI, Math.PI),
+                0.07
+            ),
+            0.62,
+            "polygon"
+        );
+    }
+
+    // 7. 星形：12%
+    if (r < 0.77) {
+
+        const sides = choose([
+            5, 5, 6, 6, 8, 8, 10, 12
+        ]);
+
+        return result(
+            starPoints(sides),
+            0.37,
+            "star"
+        );
+    }
+
+    // 8. 愛心：8%
+    if (r < 0.85) {
+
+        return {
+            path: heartPath(),
+            ratio: 0.43,
+            name: "heart"
+        };
+    }
+
+    // 9. 月牙：3%
+    if (r < 0.88) {
+
+        return {
+            path: `
+                M 76 5
+                C 34 -2, 5 25, 5 52
+                C 5 83, 34 101, 67 93
+                C 85 89, 96 77, 99 62
+                C 75 81, 45 68, 39 46
+                C 33 27, 49 9, 76 5 Z
+            `,
+            ratio: 0.37,
+            name: "crescent"
+        };
+    }
+
+    // 10. 十字形：2%
+    if (r < 0.90) {
+
+        return result([
+            [37, 5], [63, 5],
+            [63, 37], [95, 37],
+            [95, 63], [63, 63],
+            [63, 95], [37, 95],
+            [37, 63], [5, 63],
+            [5, 37], [37, 37]
+        ], 0.39, "cross");
+    }
+
+    // 11. 箭頭：2%
+    if (r < 0.92) {
+
+        return result([
+            [5, 35], [60, 35],
+            [60, 10], [96, 50],
+            [60, 90], [60, 65],
+            [5, 65]
+        ], 0.45, "arrow");
+    }
+
+    // 12. 不規則墨漬：8%
+    const count = Math.floor(random(8, 14));
+
+    return result(
+        regularPoints(
+            count,
+            random(36, 48),
+            random(36, 48),
+            random(0, Math.PI * 2),
+            0.23
+        ),
+        0.55,
+        "organic"
+    );
+}
+
+
+/* =========================================
+   產生大小
+   目標面積 3～8 平方公分
+   ========================================= */
+
+function makeSize(shape) {
+
+    const area = random(3, 8);
+
+    const areaPixels = area * CM * CM;
+
+    return Math.sqrt(
+        areaPixels / shape.ratio
+    );
+}
+
+
+/* =========================================
+   建立圖形
+   ========================================= */
 
 function createDot() {
+
+    const shape = makeShape();
+
+    const size = makeSize(shape);
 
     const width = window.innerWidth;
     const height = window.innerHeight;
 
-    const size = Math.min(
-        createSize(),
-        Math.max(width, height) * 0.4
+    const x = random(
+        0,
+        Math.max(0, width - size)
     );
 
-    const x = random(0, Math.max(0, width - size));
-    const y = random(0, Math.max(0, height - size));
+    const y = random(
+        0,
+        Math.max(0, height - size)
+    );
 
-    const rotation = random(0, 360);
+    // 不規則旋轉
+    const rotation = random(-180, 180);
 
-    const points = createShape();
+    // 稍微改變寬高比例
+    const scaleX = random(0.88, 1.12);
+    const scaleY = random(0.88, 1.12);
 
     const dot = document.createElement("div");
 
@@ -230,119 +517,235 @@ function createDot() {
     dot.style.left = x + "px";
     dot.style.top = y + "px";
 
-    dot.style.backgroundColor = currentColor;
+    dot.style.transform =
+        `rotate(${rotation}deg) scale(${scaleX}, ${scaleY})`;
 
-    dot.style.clipPath =
-        "polygon(" +
-        points.map(p => p[0] + "% " + p[1] + "%").join(",") +
-        ")";
+    dot.innerHTML = `
+        <svg viewBox="0 0 100 100"
+             xmlns="http://www.w3.org/2000/svg">
+            <path d="${shape.path}"
+                  fill="${currentColor}"/>
+        </svg>
+    `;
 
-    dot.style.transform = `rotate(${rotation}deg)`;
-
-    // 儲存圖形資料
     const data = {
         element: dot,
         x: x,
         y: y,
         size: size,
         rotation: rotation,
-        points: points
+        scaleX: scaleX,
+        scaleY: scaleY,
+        path: shape.path
     };
 
     dots.push(data);
 
     document.body.appendChild(dot);
 
-    // 點擊圖形
     dot.addEventListener("click", function(event) {
 
         event.stopPropagation();
 
-        // 移除被點擊的圖形
-        dot.remove();
+        removeDot(data);
 
-        dots = dots.filter(item => item !== data);
-
-        // 在其他隨機位置生成相同顏色的圖形
-        createDot();
-
-        // 檢查畫面是否已經填滿
-        checkFullScreen();
-
-        // 重新開始10秒倒數
-        if (started) {
-            scheduleNext(INTERVAL);
-        }
+        handleClick();
 
     });
+
+    return data;
+}
+
+
+/* =========================================
+   移除圖形
+   ========================================= */
+
+function removeDot(data) {
+
+    data.element.remove();
+
+    dots = dots.filter(
+        item => item !== data
+    );
 
 }
 
 
-/* ===== 檢查畫面填滿程度 ===== */
+/* =========================================
+   點擊事件
+   ========================================= */
+
+function handleClick() {
+
+    // 第五次點擊後的清除模式
+    if (clearingMode) {
+
+        if (dots.length === 0) {
+            restartAfterDelay();
+        }
+
+        return;
+    }
+
+    clickCount++;
+
+    // 第五次點擊：不再生成替代圖形
+    if (clickCount >= 5) {
+
+        clearingMode = true;
+
+        clearTimeout(timer);
+
+        if (dots.length === 0) {
+            restartAfterDelay();
+        }
+
+        return;
+    }
+
+    // 前四次點擊：立即補充相同顏色圖形
+    createDot();
+
+    if (checkFullScreen()) {
+        return;
+    }
+
+    // 重設五秒倒數
+    scheduleNext();
+
+}
+
+
+/* =========================================
+   五秒自動生成
+   ========================================= */
+
+function scheduleNext() {
+
+    clearTimeout(timer);
+
+    if (clearingMode || waitingRestart) {
+        return;
+    }
+
+    timer = setTimeout(function() {
+
+        createDot();
+
+        if (!checkFullScreen()) {
+            scheduleNext();
+        }
+
+    }, DELAY);
+
+}
+
+
+/* =========================================
+   清除全部圖形後重新開始
+   ========================================= */
+
+function restartAfterDelay() {
+
+    if (waitingRestart) return;
+
+    waitingRestart = true;
+
+    clearTimeout(timer);
+
+    timer = setTimeout(function() {
+
+        clickCount = 0;
+
+        clearingMode = false;
+
+        waitingRestart = false;
+
+        createDot();
+
+        if (!checkFullScreen()) {
+            scheduleNext();
+        }
+
+    }, DELAY);
+
+}
+
+
+/* =========================================
+   檢查畫面是否填滿
+   ========================================= */
 
 function checkFullScreen() {
 
     const canvas = document.createElement("canvas");
 
-    // 縮小檢測解析度，減少運算量
-    const ratio = Math.min(1, 240 / window.innerWidth);
+    const scale = Math.min(
+        1,
+        180 / window.innerWidth,
+        120 / window.innerHeight
+    );
 
-    canvas.width = Math.max(1, Math.ceil(window.innerWidth * ratio));
-    canvas.height = Math.max(1, Math.ceil(window.innerHeight * ratio));
+    canvas.width = Math.max(
+        1,
+        Math.ceil(window.innerWidth * scale)
+    );
+
+    canvas.height = Math.max(
+        1,
+        Math.ceil(window.innerHeight * scale)
+    );
 
     const ctx = canvas.getContext("2d");
 
-    // 先填入目前背景顏色
+    // 背景顏色
     ctx.fillStyle = backgroundColor;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    // 繪製所有圖形
-    dots.forEach(dot => {
+    ctx.fillRect(
+        0, 0,
+        canvas.width,
+        canvas.height
+    );
+
+    // 繪製圖形
+    for (const dot of dots) {
 
         ctx.save();
 
         ctx.translate(
-            dot.x * ratio,
-            dot.y * ratio
+            dot.x * scale,
+            dot.y * scale
         );
 
-        ctx.rotate(dot.rotation * Math.PI / 180);
+        ctx.rotate(
+            dot.rotation * Math.PI / 180
+        );
+
+        ctx.scale(
+            dot.size * scale * dot.scaleX / 100,
+            dot.size * scale * dot.scaleY / 100
+        );
 
         ctx.fillStyle = currentColor;
 
-        ctx.beginPath();
-
-        dot.points.forEach((p, index) => {
-
-            const px = (p[0] / 100) * dot.size * ratio;
-            const py = (p[1] / 100) * dot.size * ratio;
-
-            if (index === 0) {
-                ctx.moveTo(px, py);
-            } else {
-                ctx.lineTo(px, py);
-            }
-
-        });
-
-        ctx.closePath();
-        ctx.fill();
+        ctx.fill(new Path2D(dot.path));
 
         ctx.restore();
 
-    });
+    }
 
-    // 取得畫面像素
     const pixels = ctx.getImageData(
-        0, 0, canvas.width, canvas.height
+        0, 0,
+        canvas.width,
+        canvas.height
     ).data;
 
     let filled = 0;
 
-    const total = canvas.width * canvas.height;
+    const total =
+        canvas.width * canvas.height;
 
-    // 判斷有多少像素已經變成目標顏色
     for (let i = 0; i < pixels.length; i += 4) {
 
         const r = pixels[i];
@@ -365,7 +768,7 @@ function checkFullScreen() {
 
     }
 
-    // 達到99.5%覆蓋率，即視為全畫面填滿
+    // 99.5% 覆蓋率視為全畫面填滿
     if (filled / total >= 0.995) {
 
         changePhase();
@@ -377,65 +780,58 @@ function checkFullScreen() {
 }
 
 
-/* ===== 黑白階段切換 ===== */
+/* =========================================
+   黑白階段切換
+   ========================================= */
 
 function changePhase() {
 
-    // 背景變成目前圖形的顏色
+    clearTimeout(timer);
+
+    // 背景變成目前圖形顏色
     backgroundColor = currentColor;
 
-    document.body.style.backgroundColor = backgroundColor;
+    document.body.style.backgroundColor =
+        backgroundColor;
 
-    // 清除舊圖形
+    // 移除舊圖形
     dots.forEach(dot => {
         dot.element.remove();
     });
 
     dots = [];
 
-    // 切換下一階段的圖形顏色
-    if (currentColor === "#000000") {
-        currentColor = "#ffffff";
-    } else {
-        currentColor = "#000000";
-    }
+    // 切換圖形顏色
+    currentColor =
+        currentColor === "#000000"
+        ? "#ffffff"
+        : "#000000";
 
-    // 全畫面填滿後，等待10秒才生成下一階段圖形
-    scheduleNext(INTERVAL);
-}
+    clickCount = 0;
 
+    clearingMode = false;
 
-/* ===== 計時器 ===== */
+    waitingRestart = false;
 
-function scheduleNext(delay) {
-
-    clearTimeout(timer);
-
-    timer = setTimeout(function() {
-
-        // 自動生成下一個圖形
-        createDot();
-
-        // 檢查是否已經填滿
-        const finished = checkFullScreen();
-
-        if (!finished) {
-            scheduleNext(INTERVAL);
-        }
-
-    }, delay);
+    // 新階段等待五秒
+    scheduleNext();
 
 }
 
 
-/* ===== 網頁啟動 ===== */
+/* =========================================
+   網頁啟動
+   ========================================= */
 
-// 網頁載入後等待20秒
+// 初始畫面只有白色背景及標題
+// 五秒後開始生成第一個黑色圖形
+
 window.addEventListener("load", function() {
 
-    started = true;
+    document.body.style.backgroundColor =
+        "#ffffff";
 
-    scheduleNext(FIRST_DELAY);
+    scheduleNext();
 
 });
 
@@ -443,4 +839,3 @@ window.addEventListener("load", function() {
 
 </body>
 </html>
-
