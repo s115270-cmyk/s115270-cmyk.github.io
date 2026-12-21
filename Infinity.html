@@ -44,6 +44,22 @@ body {
     font-family: "Arial Black", sans-serif;
 }
 
+/* 🟦 畫布大小設定 */
+#playArea {
+    position: fixed;
+    width: min(900px, 92vw);
+    height: min(600px, 80vh);
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    overflow: hidden;
+    pointer-events: none;
+}
+
+#playArea .dot {
+    pointer-events: auto;
+}
+
 /* ===== 隨機圖形 ===== */
 
 .dot {
@@ -83,6 +99,10 @@ body {
 
 <!-- 網站標題 -->
 <div id="logo">( - <span class="infinity">∞</span> - )</div>
+    
+<!-- 🟩 圖形生成畫布 -->
+<div id="playArea"></div>
+
 
 <script>
 
@@ -92,6 +112,10 @@ body {
 
 // 每次生成間隔
 const DELAY = 5000;
+    
+// 🟨 固定圖形生成區域
+const playArea = document.getElementById("playArea");
+
 
 // CSS 像素換算
 const CM = 96 / 2.54;
@@ -462,7 +486,7 @@ function makeShape() {
 
 /* =========================================
    產生大小
-   目標面積 3～8 平方公分
+   目標面積 3～9 平方公分
    ========================================= */
 
 function makeSize(shape) {
@@ -487,8 +511,8 @@ function createDot() {
 
     const size = makeSize(shape);
 
-    const width = window.innerWidth;
-    const height = window.innerHeight;
+   const width = playArea.clientWidth;
+   const height = playArea.clientHeight;
 
     const x = random(
         0,
@@ -541,8 +565,8 @@ function createDot() {
 
     dots.push(data);
 
-    document.body.appendChild(dot);
-
+    playArea.appendChild(dot);
+    
     dot.addEventListener("click", function(event) {
 
         event.stopPropagation();
@@ -681,21 +705,24 @@ function checkFullScreen() {
 
     const canvas = document.createElement("canvas");
 
-    const scale = Math.min(
-        1,
-        180 / window.innerWidth,
-        120 / window.innerHeight
-    );
+    const width = playArea.clientWidth;
+const height = playArea.clientHeight;
 
-    canvas.width = Math.max(
-        1,
-        Math.ceil(window.innerWidth * scale)
-    );
+const scale = Math.min(
+    1,
+    180 / width,
+    120 / height
+);
 
-    canvas.height = Math.max(
-        1,
-        Math.ceil(window.innerHeight * scale)
-    );
+canvas.width = Math.max(
+    1,
+    Math.ceil(width * scale)
+);
+
+canvas.height = Math.max(
+    1,
+    Math.ceil(height * scale)
+);
 
     const ctx = canvas.getContext("2d");
 
@@ -714,18 +741,20 @@ function checkFullScreen() {
         ctx.save();
 
         ctx.translate(
-            dot.x * scale,
-            dot.y * scale
-        );
+    (dot.x + dot.size / 2) * scale,
+    (dot.y + dot.size / 2) * scale
+);
 
-        ctx.rotate(
-            dot.rotation * Math.PI / 180
-        );
+ctx.rotate(
+    dot.rotation * Math.PI / 180
+);
 
-        ctx.scale(
-            dot.size * scale * dot.scaleX / 100,
-            dot.size * scale * dot.scaleY / 100
-        );
+ctx.scale(
+    dot.size * scale * dot.scaleX / 100,
+    dot.size * scale * dot.scaleY / 100
+);
+
+ctx.translate(-50, -50);
 
         ctx.fillStyle = currentColor;
 
@@ -769,7 +798,7 @@ function checkFullScreen() {
     }
 
     // 99.5% 覆蓋率視為全畫面填滿
-    if (filled / total >= 0.995) {
+    if (filled / total >= 0.95) {
 
         changePhase();
 
