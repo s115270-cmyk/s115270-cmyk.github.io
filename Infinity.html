@@ -511,8 +511,9 @@ function createDot() {
 
     const size = makeSize(shape);
 
-   const width = playArea.clientWidth;
-   const height = playArea.clientHeight;
+  // 🟨 改用固定畫布大小
+const width = playArea.clientWidth;
+const height = playArea.clientHeight;
 
     const x = random(
         0,
